@@ -163,20 +163,20 @@ All other columns are taken from the prior and BF file as described above.
 
 
 ## Test data
-To test the installation, simulated genomic, phenotypic, and pedigree data are supplied in the `test/` directory. 
+To test the installation, simulated genomic, phenotypic, and pedigree data are supplied in the `sample_data/` directory. 
 The F1 pedigree (figure below) has a simulated phenotype spanning three generations that is "caused" by a rare, deleterious, missense variant (chr1:1355461:A:C, *MXRA8*:p.Leu122Arg) inherited from a single common ancestor. 
 This variant is the only missense variant in the data that perfectly co-segregates with the phenotype, and as such should be highly ranked by BICEP.
 While the pedigree is simulated, the variants were taken from the gnomAD database, and the annotation metrics are all real. 
 
-<img src="./test/F1.pedigree.png" alt="The simulated F1 pedigree" width="50%" align="center">
+<img src="./sample_data/F1.pedigree.png" alt="The simulated F1 pedigree" width="50%" align="center">
 
 The following will run BICEP on the test pedigree: 
 
 
 ```
 ./BICEP/src/BICEP.py All \
-	--vcf ./BICEP/test/F1.vep.vcf \
-	--fam ./BICEP/test/F1.fam \
+	--vcf ./BICEP/sample_data/F1.vep.vcf \
+	--fam ./BICEP/sample_data/F1.fam \
 	--prefix F1 \
 	--cores 1 \
 	--highlight "chr1_1355461_A_C" \
@@ -186,7 +186,7 @@ The following will run BICEP on the test pedigree:
 The following image will be produced which displayes the output BICEP metrics for each variant scored by the tool. 
 Additional details are given in the output ".posteriors.txt" file. 
 
-<img src="./test/F1.BICEP.png" alt="The simulated F1 pedigree" width="80%" align="center">
+<img src="./sample_data/F1.BICEP.png" alt="The simulated F1 pedigree" width="80%" align="center">
 
 The "causal" variant is highlighted with the hatched pattern and ranks first according to the logPostOC (as expected). 
 Only the top two variants had positive logPostOC scores, which indicate overall evidence for causality. 
