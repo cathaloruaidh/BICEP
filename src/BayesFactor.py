@@ -188,6 +188,7 @@ def BF_main(args):
 	
 
 	vcfSampleIndex = []
+	vcfColumnIndex = []
 
 	for i in range(len(vcf.samples)):
 		try:
@@ -197,6 +198,7 @@ def BF_main(args):
 			logging.critical(msg)
 		else:
 			vcfSampleIndex.append(ind)
+			vcfColumnIndex.append(i)
 
 
 	logging.info("Store as np array")
@@ -280,7 +282,8 @@ def BF_main(args):
 		for i in range(len(vcfSampleIndex)):
 
 			# get genotype type: {0,1,2,3}
-			gt = int(gt_list[i])
+			# Retain VCF column positions when samples absent from FAM are skipped.
+			gt = int(gt_list[vcfColumnIndex[i]])
 
 			# dominant inheritance: HET and HOM_ALT are the same. 
 			# missing genotypes are set to -1
