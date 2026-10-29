@@ -12,8 +12,9 @@ import numpy as np
 
 from BF_Functions import *
 from cyvcf2 import VCF
-from multiprocessing import cpu_count, Pool, Manager
 from functools import partial
+from multiprocessing import cpu_count, Pool, Manager
+from pathlib import Path
 
 
 # main function
@@ -24,6 +25,17 @@ def BF_main(args):
 	logging.info(" ")
 	#mem = psutil.Process(os.getpid()).memory_info().rss / 1024 ** 2
 	#print(f"Memory = {mem}")
+
+
+	# if prior file already exists, continue
+	BF_FILE = Path(args.outputDir + args.prefix + ".BF.txt")
+
+	if BF_FILE.is_file():
+		logging.warn("Bayes factors already exist. These will be used for the next stage. ")
+		logging.info(" ")
+		logging.info("--------------------------------------------------")
+		logging.info(" ")
+		return
 
 
 	# command line arguments
@@ -324,9 +336,10 @@ def BF_main(args):
 
 		# for the retained marry-ins, remove their parents 
 		for i in branchIDX:
-			if pedInfo.descendantTable[i,branchFounderIDX] == 0:
+			if pedInfo.descendantTable[i,branchFounderIDX] == 0 or i == branchFounderIDX:
 				dadID[i] = "0"
 				mamID[i] = "0"
+
 
 		# subset to branch and re-generate the Pedigree object
 		indID = np.array([ str(indID[i]) for i in branchIDX])
@@ -491,16 +504,17 @@ def BF_main(args):
 				aff_c, aff_nc, un_c, un_nc, miss = phenoCarriers(genotypes[i], pedInfo, vcf.samples)
 				MRCA = getMRCA(genotypes[i], pedInfo)
 
-				try:
-					MRCA_idx = np.where(pedInfo.indID == MRCA)[0][0]
-				except IndexError:
-					MRCA_idx = -1
+				#try:
+				#	MRCA_idx = np.where(pedInfo.indID == MRCA)[0][0]
+				#except IndexError:
+				#	MRCA_idx = -1
 
 				# if a branch is specified, and the MRCA is part of that branch
-				if branch is not None and ( MRCA_idx == -1 or (MRCA_idx >= 0 and pedInfo.descendantTable[MRCA_idx][branchFounderIDX] != 1) ):
+				#if branch is not None and ( MRCA_idx == -1 or (MRCA_idx >= 0 and pedInfo.descendantTable[MRCA_idx][branchFounderIDX] != 1) ):
+				if branch is not None and args.branch not in MRCA:
 					continue
 
-				print(varID[i], "\t", BFs[i], "\t", np.log10(float(BFs[i])), "\t", varString[i], "\t", aff_c, "\t", aff_nc, "\t", un_c, "\t", un_nc, "\t", miss, "\t", MRCA, file=f, sep="")
+				print(varID[i], "\t", BFs[i], "\t", np.log10(float(BFs[i])), "\t", varString[i], "\t", aff_c, "\t", aff_nc, "\t", un_c, "\t", un_nc, "\t", miss, "\t", "|".join(MRCA), file=f, sep="")
 		
 
 	# get the best co-segregation score

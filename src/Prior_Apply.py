@@ -16,6 +16,7 @@ from cyvcf2 import VCF, Writer
 from itertools import zip_longest
 from joblib import dump, load
 from multiprocessing import cpu_count
+from pathlib import Path
 from sklearn import metrics
 from sklearn.linear_model import LogisticRegression
 from sklearn.experimental import enable_iterative_imputer
@@ -80,6 +81,17 @@ def PA_main(args):
 	if not glob.glob(modelPrefix + "*.pkl"):
 		logging.critical("No model files found")
 		sys.exit(1)
+
+
+	# if prior file already exists, continue
+	PRIOR = Path(args.outputDir + args.prefix + ".priors.txt")
+
+	if PRIOR.is_file():
+		logging.warn("Priors already exist. These will be used for the next stage. ")
+		logging.info(" ")
+		logging.info("--------------------------------------------------")
+		logging.info(" ")
+		return
 
 
 	# define VEP hierarchy for ClinVar consequences examined

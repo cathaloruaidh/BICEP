@@ -222,9 +222,10 @@ class Pedigree:
 				father = df["FID"].loc[i]
 				mother = df["MID"].loc[i]
 
+
 				if father != "0" and mother != "0":
-					fIDX = df.loc[df["IID"] == father].index.values[0]
-					mIDX = df.loc[df["IID"] == mother].index.values[0]
+					fIDX = df.index[df["IID"] == father].tolist()[0]
+					mIDX = df.index[df["IID"] == mother].tolist()[0]
 
 					for j in [ _ for _ in range(self.nPeople) if _ != i ]:
 						if kin_pd.iloc[j, fIDX] > 0.0 and kin_pd.iloc[j, i] == -1.0:
@@ -319,7 +320,8 @@ def getMRCA(genotype, pedInfo):
 		return "NA"
 	
 	else:
-		return '|'.join(MRCA)
+		#return '|'.join(MRCA)
+		return MRCA
 
 
 

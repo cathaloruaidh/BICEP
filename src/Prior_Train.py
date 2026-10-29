@@ -97,6 +97,7 @@ def generate_prior(x, y, label, args, LABELS_dict):
 		msg = "Regression and VIF (" + label + ")"
 		logging.debug(msg)
 		logReg = LogisticRegression(penalty = None)
+		#logReg = LogisticRegression(penalty = None, class_weight = 'balanced')
 		logReg.fit(x_train_imp_scal, y_train)
 		logReg.feature_names = list(x_train.columns.values)
 
@@ -244,10 +245,10 @@ def generate_prior(x, y, label, args, LABELS_dict):
 	imp = SimpleImputer(strategy = 'median')
 	imp.fit(x_train)
 
-	imp.feature_names = list(x_train.columns.values)
 	x_train_imp = imp.transform(x_train)
 	x_calib_imp = imp.transform(x_calib)
 
+	imp.feature_names_in_ = [ s.replace('CV', 'VEP') for s in x_train.columns.values ]
 	with open(args.tempDir + args.prefix + "." + label + '_imp.pkl', 'wb') as f:
 		pickle.dump(imp, f)
 
@@ -257,10 +258,10 @@ def generate_prior(x, y, label, args, LABELS_dict):
 	scal = MinMaxScaler(clip = True)
 	scal.fit(x_train_imp)
 
-	scal.feature_names = list(x_train.columns.values)
 	x_train_imp_scal = scal.transform(x_train_imp)
 	x_calib_imp_scal = scal.transform(x_calib_imp)
 
+	scal.feature_names_in_ = [ s.replace('CV', 'VEP') for s in x_train.columns.values ]
 	with open(args.tempDir + args.prefix + "." + label + '_scal.pkl', 'wb') as f:
 		pickle.dump(scal, f)
 
@@ -269,10 +270,11 @@ def generate_prior(x, y, label, args, LABELS_dict):
 	# run logistic regression
 	logging.info("Run logistic regression")
 	logReg = LogisticRegression(penalty = None)
+	#logReg = LogisticRegression(penalty = None, class_weight='balanced')
 	logReg.fit(x_train_imp_scal, y_train)
 
-	logReg.feature_names = list(x_train.columns.values)
 
+	logReg.feature_names_in_ = [ s.replace('CV', 'VEP') for s in x_train.columns.values ]
 	with open(args.tempDir + args.prefix + "." + label + '_logReg.pkl', 'wb') as f:
 		pickle.dump(logReg, f)
 
@@ -281,7 +283,7 @@ def generate_prior(x, y, label, args, LABELS_dict):
 
 	
 	with open(args.tempDir + args.prefix + "." + label + "_coef.txt", 'w') as f:
-		pprint.pprint(list(zip(logReg.feature_names, np.round(logReg.coef_.flatten(), 6))), f)
+		pprint.pprint(list(zip(logReg.feature_names_in_, np.round(logReg.coef_.flatten(), 6))), f)
 		print("Intercept: ", np.round(logReg.intercept_, 6), file=f)
 
 
@@ -297,7 +299,7 @@ def generate_prior(x, y, label, args, LABELS_dict):
 
 
 	with open(args.tempDir + args.prefix + "." + label + "_coef.calibrated.txt", 'w') as f:
-		pprint.pprint(list(zip(logReg.feature_names, np.round(logReg.coef_.flatten() * calib_a, 6))), f)
+		pprint.pprint(list(zip(logReg.feature_names_in_, np.round(logReg.coef_.flatten() * calib_a, 6))), f)
 		print("Intercept: ", np.round(logReg.intercept_ + calib_b, 6), file=f)
 
 	
@@ -470,6 +472,32 @@ def PT_main(args):
 
 
 
+	# if files already exist, continue
+	if args.cnv:
+		DEL = Path(args.tempDir + args.prefix + ".DEL_logReg.pkl")
+		DUP = Path(args.tempDir + args.prefix + ".DUP_logReg.pkl")
+
+		if DEL.is_file() and DUP.is_file():
+			logging.warn("Regresion files already exist. These will be used for the next stage. ")
+			logging.info(" ")
+			logging.info("--------------------------------------------------")
+			logging.info(" ")
+			return
+	
+	else:
+		IND = Path(args.tempDir + args.prefix + ".IND_logReg.pkl")
+		MIS = Path(args.tempDir + args.prefix + ".MIS_logReg.pkl")
+		OTH = Path(args.tempDir + args.prefix + ".OTH_logReg.pkl")
+
+		if IND.is_file() and MIS.is_file() and OTH.is_file():
+			logging.warn("Regresion files already exist. These will be used for the next stage. ")
+			logging.info(" ")
+			logging.info("--------------------------------------------------")
+			logging.info(" ")
+			return
+	
+
+
 
 
 	################################################################################
@@ -530,7 +558,7 @@ def PT_main(args):
 		# allele frequency predictor for prior
 		if args.frequency is None:
 			#args.frequency = "gnomAD_v2_exome_AF_popmax"
-			args.frequency = "gnomADe_AF"
+			args.frequency = "gnomAD_v4_joint_AF_grpmax_joint"
 
 
 		if args.predictors is not None:
@@ -717,9 +745,10 @@ def PT_main(args):
 
 
 			# get the variant type, ignore if not SNV or indel
-			if variant.INFO.get('CLNVC') == "single_nucleotide_variant":
+			CV_CLNVC = variant.INFO.get('CLNVC')
+			if CV_CLNVC == "single_nucleotide_variant":
 				typeCV = "SNV"
-			elif variant.INFO.get('CLNVC') == "Indel":
+			elif CV_CLNVC == "Indel" or CV_CLNVC == "Deletion" or CV_CLNVC == "Duplication":
 				typeCV = "indel"
 			else:
 				continue
@@ -854,9 +883,9 @@ def PT_main(args):
 				LABELS.append([alleleID, ID, sigCV_short])
 
 			# otherwise print to error file
-			#else:
-			#	with open(args.prefix + ".err", 'a') as f:
-			#		print(ID, "\t", setCV, "\t", csqCV, file=f)
+			else:
+				with open(args.prefix + ".err", 'a') as f:
+					print(ID, "\t", setCV, "\t", csqCV, file=f)
 
 	
 	start = 4 if args.cnv else 6
@@ -956,7 +985,7 @@ def PT_main(args):
 			includeList = pd.read_csv(f, header=None, names = ['alleleID'], dtype=str)
 			df = df[df.alleleID.isin(includeList.alleleID)]
 
-
+	df.to_csv(args.tempDir + args.prefix+".DATA.txt", index=False, sep='\t', na_rep='.')
 	
 
 	
