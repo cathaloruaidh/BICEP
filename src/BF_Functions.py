@@ -217,7 +217,7 @@ class Pedigree:
 		# set relatedness of other relationships by comparing to an individual's parents
 		# keep repeating this until no new relatedness coefficients are set
 		while True:
-			kin_pd_tmp = kin_pd
+			kin_pd_tmp = kin_pd.copy()
 			for i in range(self.nPeople):
 				father = df["FID"].loc[i]
 				mother = df["MID"].loc[i]
