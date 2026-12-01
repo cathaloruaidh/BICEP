@@ -390,7 +390,8 @@ def BF_main(args):
 		
 
 
-	varString = np.apply_along_axis(genotypeString, 0, genotypes)
+	# The HOM_ALT sentinel must not be truncated in pedigrees below 7 people.
+	varString = np.apply_along_axis(genotypeString, 0, genotypes).astype(object)
 
 
 	# for the variants with a HOM_ALT carrier, change the
