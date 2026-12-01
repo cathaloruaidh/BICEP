@@ -657,9 +657,9 @@ def I_neu(k1, k2, l1, l2):
 
 def I_neu_beta(k1, k2, l1, l2, xa, ya):
 
-	n = k1+k2+l1+l2
-
-	return 1.0 / float( binomCoeff[n + xa + ya - 2][k1 + l1 + xa - 1] * (n + xa + ya - 1) )
+	# Integrate the likelihood against a normalized Beta(xa, ya) prior.
+	# Using log beta functions also avoids the finite binomial-table bound.
+	return math.exp(sp.betaln(k1 + l1 + xa, k2 + l2 + ya) - sp.betaln(xa, ya))
 
 
 
