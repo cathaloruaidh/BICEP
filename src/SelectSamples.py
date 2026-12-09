@@ -19,22 +19,65 @@ from functools import partial
 
 
 # global variables for pygad parallelisation
-pedInfo = None
-allBF = None
-priorCaus = None
-priorNeut = None
+#pedInfo = None
+#allBF = None
+#priorCaus = None
+#priorNeut = None
 
 
 # fitness function
 def fitness_func( ga_instance, solution, solution_idx ):
-	global pedInfo
-	global allBF
-	global priorCaus
-	global priorNeut
-	global requiredIDX
-	global selectedGreedy
-	global marryIn
-	global founderPick
+	pedInfo = ga_instance.pedInfo
+	allBF = ga_instance.allBF 
+	priorCaus = ga_instance.priorCaus
+	priorNeut = ga_instance.priorNeut
+	requiredIDX = ga_instance.requiredIDX
+	selectedGreedy = ga_instance.selectedGreedy
+	marryIn = ga_instance.marryIn
+	founderPick = ga_instance.founderPick
+
+	global lock
+	lock = ga_instance.lock
+
+
+
+	genotypes = np.full(pedInfo.nPeople, -1)
+
+	genotypes[founderPick] = 1
+
+
+	# in-pedigree members are carriers depending on their genotype
+	for i in [ int(_) for _ in np.concatenate([solution, requiredIDX, selectedGreedy]) ]:
+		genotypes[i] = pedInfo.phenotypeActual[i] 
+
+
+	# marry-ins are non-carriers
+	for i in [ int(_) for _ in marryIn ]:
+		genotypes[i] = 0
+
+
+	# set control obligate carriers to carriers
+	for i in range(len(genotypes)):
+		if genotypes[i] == 0:
+			if pedInfo.hasParents[i] and ( genotypes[pedInfo.dadIndex[i]] + genotypes[pedInfo.mamIndex[i]] > 0):
+				c = sum([ genotypes[child] for child in pedInfo.children[i] if genotypes[child] > 0 ])
+				if c > 0:
+					genotypes[i] = 1
+
+	return calculateBF(pedInfo, allBF, [priorCaus, priorNeut], [genotypes, genotypeString(genotypes)])
+
+
+
+
+
+
+# fitness function
+def fitness_func_2( solution, params ):
+	global lock
+
+	pedInfo, alBF, priorCaus, priorNeut, requiredIDX, selectedGreedy, marryIn, founderPick, lock = params 
+
+
 
 	genotypes = np.full(pedInfo.nPeople, -1)
 
@@ -271,7 +314,7 @@ def SS_main(args):
 
 			ancestors = {k: v for k, v in ancestors.items() if v}
 
-		print([ pedInfo.indID[i] for i in selectedGreedy])
+		#print([ pedInfo.indID[i] for i in selectedGreedy])
 
 	else:
 		# specify founder
@@ -308,11 +351,11 @@ def SS_main(args):
 	################################################################################
 
 	#global binomCoeff
-	BF_Functions.binomCoeff = [ [0]*(pedInfo.nPeople + 20) for _ in range(pedInfo.nPeople + 20) ]
+	#BF_Functions.binomCoeff = [ [0]*(pedInfo.nPeople + 20) for _ in range(pedInfo.nPeople + 20) ]
 
-	for i in range(pedInfo.nPeople + 20):
-		for j in range(i+1):
-			BF_Functions.binomCoeff[i][j] = float(sp.binom(i,j))
+	#for i in range(pedInfo.nPeople + 20):
+	#	for j in range(i+1):
+	#		BF_Functions.binomCoeff[i][j] = float(sp.binom(i,j))
 
 
 
@@ -394,7 +437,7 @@ def SS_main(args):
 		mutation_type = "random"
 		mutation_num_genes = np.min([2, nSelected])
 
-		parallel_processing = [ "process", nCores ]
+		parallel_processing = [ "thread", nCores ]
 		stop_criteria = ["saturate_10"]
 
 
@@ -418,12 +461,24 @@ def SS_main(args):
 			stop_criteria=stop_criteria,
 			suppress_warnings=True)
 
+			ga_instance.pedInfo = pedInfo
+			ga_instance.allBF = allBF
+			ga_instance.priorCaus = priorCaus
+			ga_instance.priorNeut = priorNeut
+			ga_instance.requiredIDX = requiredIDX
+			ga_instance.selectedGreedy = selectedGreedy
+			ga_instance.marryIn = marryIn
+			ga_instance.founderPick = founderPick
+			ga_instance.lock = l
+
+
 			ga_instance.run()
 			solution, solution_fitness, solution_idx = ga_instance.best_solution()
 		else:
 			logging.info("Skipping genetic algorithm due to greedy selection")
 			solution = []
-			solution_fitness = fitness_func(None, solution, None)
+
+			solution_fitness = fitness_func_2(solution, [pedInfo, allBF, priorCaus, priorNeut, requiredIDX, selectedGreedy, marryIn, founderPick, l])
 
 		optimalSolutionIDX = np.sort(np.concatenate([solution, requiredIDX, selectedGreedy]))
 		optimalSolutionID = np.array([ pedInfo.indID[i] for i in range(pedInfo.nPeople) if i in optimalSolutionIDX ])

@@ -15,6 +15,7 @@ import scipy.special as sp
 
 from BF_Functions import *
 from cyvcf2 import VCF
+from matplotlib.lines import Line2D
 from multiprocessing import cpu_count, Pool, Manager
 from functools import partial
 
@@ -131,11 +132,11 @@ def BFDA_main(args):
 	################################################################################
 
 	#global binomCoeff
-	BF_Functions.binomCoeff = [ [0]*(pedInfo.nPeople + 20) for _ in range(pedInfo.nPeople + 20) ]
+	#BF_Functions.binomCoeff = [ [0]*(pedInfo.nPeople + 20) for _ in range(pedInfo.nPeople + 20) ]
 
-	for i in range(pedInfo.nPeople + 20):
-		for j in range(i+1):
-			BF_Functions.binomCoeff[i][j] = float(sp.binom(i,j))
+	#for i in range(pedInfo.nPeople + 20):
+	#	for j in range(i+1):
+	#		BF_Functions.binomCoeff[i][j] = float(sp.binom(i,j))
 
 
 
@@ -178,7 +179,7 @@ def BFDA_main(args):
 	else:
 		logging.error("Prior distribution for parameters under causal model not known. ")
 
-	y_m = 230
+	y_m = 459
 		
 	
 	logging.info("Generating the causal distribution. ")
@@ -190,12 +191,9 @@ def BFDA_main(args):
 	phi_sampled = []
 	phi_observed = []
 
+	m_sampled = []
+	alpha_sampled = []
 
-	# calculate the mininum phenocopy rate  if an individual were a founder
-	min_phenocopy = np.full(pedInfo.nPeople, 0.0)
-	for x in range(pedInfo.nPeople):
-		non_desc_cases = [ y for y in range(pedInfo.nPeople) if pedInfo.descendantTable[y,x] == 0 and pedInfo.phenotypeActual[y] == 1 ]
-		min_phenocopy[x] = len(non_desc_cases) / np.sum(pedInfo.phenotypeActual)
 
 
 
@@ -214,12 +212,16 @@ def BFDA_main(args):
 
 
 		if branch is None:
-			prob_founder = [ p_found_case if pedInfo.phenotypeActual[j] ==  1 else p_found_con for j in range(pedInfo.nPeople) ]
-			# if the phenocopy rate can never get low enough, exclude that individual
-			prob_founder = np.where(min_phenocopy > phi, 0, prob_founder)
+			# a founder must be a parent, so don't consider non-parents 
+			foundIDX = [ j for j in range(pedInfo.nPeople) if pedInfo.isParent[j] ]
+
+			# each sample can be a founder with probability given by their phenotype
+			prob_founder = [ p_found_case if pedInfo.phenotypeActual[j] ==  1 else p_found_con for j in foundIDX ]
+			
+			# scale so values match probabilities
 			prob_founder = prob_founder/np.sum(prob_founder)
 
-			founder = np.random.choice(pedInfo.nPeople, 1, p=prob_founder)[0]
+			founder = np.random.choice(foundIDX, 1, p=prob_founder)[0]
 		else:
 			founder = np.where(np.array(pedInfo.indID) == branch)[0][0]
 
@@ -289,6 +291,8 @@ def BFDA_main(args):
 		beta_observed.append(len(aff_carr) / np.sum(genotype))
 		phi_sampled.append(phi)
 		phi_observed.append( len(aff_non_carr) / ( pedInfo.nPeople - np.sum(genotype) ))
+		m_sampled.append(m)
+		alpha_sampled.append(beta*m + (1-m)*phi)
 
 		i = i+1
 
@@ -312,7 +316,10 @@ def BFDA_main(args):
 		completed = np.full(pedInfo.nPeople, 0)
 
 		if branch is None:
-			founder = random.randrange(pedInfo.nPeople)
+			# a founder must be a parent, so don't consider non-parents 
+			founder = np.random.choice([ j for j in range(pedInfo.nPeople) if pedInfo.isParent[j] ])
+		else:
+			founder = np.where(np.array(pedInfo.indID) == branch)[0][0]
 
 		genotype[founder] = 1
 		completed[founder] = 1
@@ -384,6 +391,8 @@ def BFDA_main(args):
 	beta_observed = beta_observed + [0]*nSim
 	phi_sampled = phi_sampled + [0]*nSim
 	phi_observed = phi_observed + [0]*nSim
+	m_sampled = m_sampled + [0]*nSim
+	alpha_sampled = alpha_sampled + [0]*nSim
 
 
 
@@ -473,26 +482,51 @@ def BFDA_main(args):
 	PREC = [ PREC[i] for i in ord ]
 
 
-	# get thresholds for minimum precision
-	i_PREC_90 = max([i for i in range(len(PREC)) if PREC[i] > 0.9 ], default=math.nan)
-	T_PREC_90 = thresholds[i_PREC_90] if 0 <= i_PREC_90 < len(thresholds) else math.nan
-	TPE_PREC_90 = TPE[i_PREC_90] if 0 <= i_PREC_90 < len(TPE) else math.nan
-	FPE_PREC_90 = FPE[i_PREC_90] if 0 <= i_PREC_90 < len(FPE) else math.nan
+#	# get thresholds for minimum precision
+#	i_PREC_90 = max([i for i in range(len(PREC)) if PREC[i] > 0.9 ], default=math.nan)
+#	T_PREC_90 = thresholds[i_PREC_90] if 0 <= i_PREC_90 < len(thresholds) else math.nan
+#	TPE_PREC_90 = TPE[i_PREC_90] if 0 <= i_PREC_90 < len(TPE) else math.nan
+#	FPE_PREC_90 = FPE[i_PREC_90] if 0 <= i_PREC_90 < len(FPE) else math.nan
+#
+#	i_PREC_95 = max([i for i in range(len(PREC)) if PREC[i] > 0.95 ], default=math.nan)
+#	T_PREC_95 = thresholds[i_PREC_95] if 0 <= i_PREC_95 < len(thresholds) else math.nan
+#	TPE_PREC_95 = TPE[i_PREC_95] if 0 <= i_PREC_95 < len(TPE) else math.nan
+#	FPE_PREC_95 = FPE[i_PREC_95] if 0 <= i_PREC_95 < len(FPE) else math.nan
+#
+#	i_PREC_99 = max([i for i in range(len(PREC)) if PREC[i] > 0.99 ], default=math.nan)
+#	T_PREC_99 = thresholds[i_PREC_99] if 0 <= i_PREC_99 < len(thresholds) else math.nan
+#	TPE_PREC_99 = TPE[i_PREC_99] if 0 <= i_PREC_99 < len(TPE) else math.nan
+#	FPE_PREC_99 = FPE[i_PREC_99] if 0 <= i_PREC_99 < len(FPE) else math.nan
+#
+#	cutoff_df = pd.DataFrame({'Prec.' : ['90%', '95%', '99%'],
+#	'Thresh.' : [T_PREC_90, T_PREC_95, T_PREC_99], 
+#	'TPE' : [TPE_PREC_90, TPE_PREC_95, TPE_PREC_99],
+#	'FPE' : [FPE_PREC_90, FPE_PREC_95, FPE_PREC_99]})
+#	names = cutoff_df.columns
+#	cutoff_df = cutoff_df.round(3).T
 
-	i_PREC_95 = max([i for i in range(len(PREC)) if PREC[i] > 0.95 ], default=math.nan)
-	T_PREC_95 = thresholds[i_PREC_95] if 0 <= i_PREC_95 < len(thresholds) else math.nan
-	TPE_PREC_95 = TPE[i_PREC_95] if 0 <= i_PREC_95 < len(TPE) else math.nan
-	FPE_PREC_95 = FPE[i_PREC_95] if 0 <= i_PREC_95 < len(FPE) else math.nan
 
-	i_PREC_99 = max([i for i in range(len(PREC)) if PREC[i] > 0.99 ], default=math.nan)
-	T_PREC_99 = thresholds[i_PREC_99] if 0 <= i_PREC_99 < len(thresholds) else math.nan
-	TPE_PREC_99 = TPE[i_PREC_99] if 0 <= i_PREC_99 < len(TPE) else math.nan
-	FPE_PREC_99 = FPE[i_PREC_99] if 0 <= i_PREC_99 < len(FPE) else math.nan
 
-	cutoff_df = pd.DataFrame({'Prec.' : ['90%', '95%', '99%'],
-	'Thresh.' : [T_PREC_90, T_PREC_95, T_PREC_99], 
-	'TPE' : [TPE_PREC_90, TPE_PREC_95, TPE_PREC_99],
-	'FPE' : [FPE_PREC_90, FPE_PREC_95, FPE_PREC_99]})
+	# get thresholds for maximum FPE
+	i_FPE_10 = max([i for i in range(len(FPE)) if FPE[i] < 0.1 ], default=math.nan)
+	T_FPE_10 = thresholds[i_FPE_10] if 0 <= i_FPE_10 < len(thresholds) else math.nan
+	TPE_FPE_10 = TPE[i_FPE_10] if 0 <= i_FPE_10 < len(TPE) else math.nan
+	PREC_FPE_10 = PREC[i_FPE_10] if 0 <= i_FPE_10 < len(PREC) else math.nan
+
+	i_FPE_05 = max([i for i in range(len(FPE)) if FPE[i] < 0.05 ], default=math.nan)
+	T_FPE_05 = thresholds[i_FPE_05] if 0 <= i_FPE_05 < len(thresholds) else math.nan
+	TPE_FPE_05 = TPE[i_FPE_05] if 0 <= i_FPE_05 < len(TPE) else math.nan
+	PREC_FPE_05 = PREC[i_FPE_05] if 0 <= i_FPE_05 < len(PREC) else math.nan
+
+	i_FPE_01 = max([i for i in range(len(FPE)) if FPE[i] < 0.01 ], default=math.nan)
+	T_FPE_01 = thresholds[i_FPE_01] if 0 <= i_FPE_01 < len(thresholds) else math.nan
+	TPE_FPE_01 = TPE[i_FPE_01] if 0 <= i_FPE_01 < len(TPE) else math.nan
+	PREC_FPE_01 = PREC[i_FPE_01] if 0 <= i_FPE_01 < len(PREC) else math.nan
+
+	cutoff_df = pd.DataFrame({'FPE' : ['10%', '5%', '1%'],
+	'Thresh.' : [T_FPE_10, T_FPE_05, T_FPE_01], 
+	'TPE' : [TPE_FPE_10, TPE_FPE_05, TPE_FPE_01],
+	'PREC' : [PREC_FPE_10, PREC_FPE_05, PREC_FPE_01]})
 	names = cutoff_df.columns
 	cutoff_df = cutoff_df.round(3).T
 
@@ -603,45 +637,55 @@ def BFDA_main(args):
 	fig = plt.figure(figsize=[8.3, 11.7])
 	ax_dict = fig.subplot_mosaic("AA;BB;CD", width_ratios=[3,2])
 
+
 	ax_dict["A"].text(-0.1, 1.1, "A", transform=ax_dict["A"].transAxes, size=20, weight='bold')
-	ax_dict["A"].title.set_text(f"Precision plot")
-	ax_dict["A"].plot(thresholds,PREC, c='C0', linewidth=3)
-	ax_dict["A"].margins(0.05, 0.2)
-	ax_dict["A"].set_ylim([0.4,1])
-	ax_dict["A"].set(xlabel="logBF threshold", ylabel="Precision")
-	if math.isnan(T_PREC_90):
-		ax_dict["A"].axhline(y=0.9, linewidth=2, color='C6', linestyle='--')
-	else:
-		ax_dict["A"].hlines(y=0.9, xmin=lower, xmax=T_PREC_90, linewidth=2, color='C6', linestyles="dashed")
-		ax_dict["A"].vlines(x=T_PREC_90, ymin=0.4, ymax=0.9, linewidth=2, color='C6', linestyles="dashed")
+#	ax_dict["A"].title.set_text(f"Histogram")
+	ax_dict["A"].set(xlabel="logBF threshold", ylabel="Count")
+	ax_dict["A"].hist(data_df[ data_df["model"] == "CAUSAL" ]["logBF"].to_numpy(), bins=np.linspace(lower, upper, int(nCol*2)), alpha=0.7, label="Causal", color="C1")
+	ax_dict["A"].hist(data_df[ data_df["model"] != "CAUSAL" ]["logBF"].to_numpy(), bins=np.linspace(lower, upper, int(nCol*2)), alpha=0.7, label="Neutral", color="C2")
+	ax_dict["A"].legend(loc = 1)
 
-	if math.isnan(T_PREC_95):
-		ax_dict["A"].axhline(y=0.95, linewidth=2, color='C3', linestyle='--')
-	else:
-		ax_dict["A"].hlines(y=0.95, xmin=lower, xmax=T_PREC_95, linewidth=2, color='C4', linestyles="dashed")
-		ax_dict["A"].vlines(x=T_PREC_95, ymin=0.4, ymax=0.95, linewidth=2, color='C4', linestyles="dashed")
 
-	if math.isnan(T_PREC_99):
-		ax_dict["A"].axhline(y=0.99, linewidth=2, color='C3', linestyle='--')
-	else:
-		ax_dict["A"].hlines(y=0.99, xmin=lower, xmax=T_PREC_99, linewidth=2, color='C3', linestyles="dashed")
-		ax_dict["A"].vlines(x=T_PREC_99, ymin=0.4, ymax=0.99, linewidth=2, color='C3', linestyles="dashed")
-
-	ax_dict["A"].axvline(x=np.log10(minBF), linewidth=1, color='k', linestyle=':')
-	ax_dict["A"].axvline(x=np.log10(maxBF), linewidth=1, color='k', linestyle=':')
-	ax_dict["A"].set_xticks(np.arange(lower, upper, (upper-lower)/nCol))
-	ax_dict["A"].set_xticks(np.arange(lower, upper, (upper-lower)/(nCol*5)), minor = True)
-	ax_dict["A"].tick_params(labelright=True, right=True)
-	ax_dict["A"].grid(linewidth=0.5, axis="x")
-	
+	lines = [Line2D([0], [0], color=c, linewidth=2, linestyle='--') for c in ['C6', 'C4', 'C3']]
+	labels = ['10%', '5%', '1%']
 
 	ax_dict["B"].text(-0.1, 1.1, "B", transform=ax_dict["B"].transAxes, size=20, weight='bold')
-	ax_dict["B"].title.set_text(f"Histogram")
-	ax_dict["B"].set(xlabel="logBF threshold", ylabel="Count")
-	ax_dict["B"].hist(data_df[ data_df["model"] == "CAUSAL" ]["logBF"].to_numpy(), bins=np.linspace(lower, upper, int(nCol*2)), alpha=0.7, label="Causal", color="C1")
-	ax_dict["B"].hist(data_df[ data_df["model"] != "CAUSAL" ]["logBF"].to_numpy(), bins=np.linspace(lower, upper, int(nCol*2)), alpha=0.7, label="Neutral", color="C2")
-	ax_dict["B"].legend(loc = 'upper center')
+#	ax_dict["B"].title.set_text(f"Evidence plot")
+	ax_dict["B"].plot(thresholds,TPE, c='C0', linewidth=3, label="TPE")
+#	ax_dict["B"].plot(thresholds,FPE, c='C0', linewidth=3, label="FPE")
+	ax_dict["B"].margins(0.05, 0.2)
+	ax_dict["B"].set_ylim([0,1])
+	ax_dict["B"].set(xlabel="logBF threshold", ylabel="value")
+	legend1 = ax_dict["B"].legend(loc=1)
+	ax_dict["B"].legend(lines, labels, loc=7)
+	ax_dict["B"].add_artist(legend1)
+
+	if math.isnan(T_FPE_10):
+		ax_dict["B"].axhline(y=0.1, linewidth=2, color='C6', linestyle='--')
+	else:
+		ax_dict["B"].vlines(x=T_FPE_10, ymin=0, ymax=TPE_FPE_10, linewidth=2, color='C6', linestyles="dashed")
+		ax_dict["B"].hlines(y=TPE_FPE_10, xmin=lower, xmax=T_FPE_10, linewidth=2, color='C6', linestyles="dashed")
+
+	if math.isnan(T_FPE_05):
+		ax_dict["B"].axhline(y=0.05, linewidth=2, color='C4', linestyle='--')
+	else:
+		ax_dict["B"].vlines(x=T_FPE_05, ymin=0, ymax=TPE_FPE_05, linewidth=2, color='C4', linestyles="dashed")
+		ax_dict["B"].hlines(y=TPE_FPE_05, xmin=lower, xmax=T_FPE_05, linewidth=2, color='C4', linestyles="dashed")
+
+	if math.isnan(T_FPE_01):
+		ax_dict["B"].axhline(y=0.01, linewidth=2, color='C3', linestyle='--')
+	else:
+		ax_dict["B"].vlines(x=T_FPE_01, ymin=0, ymax=TPE_FPE_01, linewidth=2, color='C3', linestyles="dashed")
+		ax_dict["B"].hlines(y=TPE_FPE_01, xmin=lower, xmax=T_FPE_01, linewidth=2, color='C3', linestyles="dashed")
+
+	ax_dict["B"].axvline(x=np.log10(minBF), linewidth=1, color='k', linestyle=':')
+	ax_dict["B"].axvline(x=np.log10(maxBF), linewidth=1, color='k', linestyle=':')
+	ax_dict["B"].set_xticks(np.arange(lower, upper, (upper-lower)/nCol))
+	ax_dict["B"].set_xticks(np.arange(lower, upper, (upper-lower)/(nCol*5)), minor = True)
+	ax_dict["B"].tick_params(labelright=True, right=True)
+	ax_dict["B"].grid(linewidth=0.5, axis="x")
 	ax_dict["B"].sharex(ax_dict["A"])
+	
 
 
 	ax_dict["C"].text(-0.1, 1.1, "C", transform=ax_dict["C"].transAxes, size=20, weight='bold')
@@ -689,9 +733,9 @@ def BFDA_main(args):
 
 
 	with open(args.tempDir + outputPrefix + ".BFDA.raw.txt", 'w') as f:
-		print("i\tBF\tlogBF\tSTRING\tMODEL\tbeta_sampled\tbeta_observed\tphi_sampled\tphi_observed", file=f)
+		print("i\tBF\tlogBF\tSTRING\tMODEL\tbeta_sampled\tbeta_observed\tphi_sampled\tphi_observed\tm_sampled\talpha_sampled", file=f)
 		for i in range(len(BFs)):
-			print(f"{i}\t{BFs[i]}\t{np.log10(float(BFs[i]))}\t{dataString[i]}\t{modelString[i]}\t{beta_sampled[i]}\t{beta_observed[i]}\t{phi_sampled[i]}\t{phi_observed[i]}", file=f, sep="")
+			print(f"{i}\t{BFs[i]}\t{np.log10(float(BFs[i]))}\t{dataString[i]}\t{modelString[i]}\t{beta_sampled[i]}\t{beta_observed[i]}\t{phi_sampled[i]}\t{phi_observed[i]}\t{m_sampled[i]}\t{alpha_sampled[i]}", file=f, sep="")
 
 
 	thresh_df = pd.DataFrame({'Threshold': thresholds, 'FPE': FPE, 'TPE': TPE, 'Precision': PREC})

@@ -411,11 +411,11 @@ def BF_main(args):
 	################################################################################
 
 	#global binomCoeff
-	BF_Functions.binomCoeff = [ [0]*(pedInfo.nPeople + 20) for _ in range(pedInfo.nPeople + 20) ]
+	#BF_Functions.binomCoeff = [ [0]*(pedInfo.nPeople + 20) for _ in range(pedInfo.nPeople + 20) ]
 
-	for i in range(pedInfo.nPeople + 20):
-		for j in range(i+1):
-			BF_Functions.binomCoeff[i][j] = float(sp.binom(i,j))
+	#for i in range(pedInfo.nPeople + 20):
+	#	for j in range(i+1):
+	#		BF_Functions.binomCoeff[i][j] = float(sp.binom(i,j))
 	
 
 
@@ -518,6 +518,7 @@ def BF_main(args):
 		
 
 	# get the best co-segregation score
+	logging.info("max logBF")
 	maxBFs, founders = getMaxBF(pedInfo, allBF, [priorCaus, priorNeut], vcfSampleIndex)
 
 	with open(args.tempDir + outputPrefix + ".max_logBF.txt", 'w') as f:

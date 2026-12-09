@@ -247,7 +247,7 @@ class Pedigree:
 # return a string representation of the genotypes
 # missing is '.', absent is '0' and carrier is '1'
 def genotypeString(vector):
-	return re.sub(']', '', re.sub('\[', '', re.sub('-1', '.', re.sub(' ', '', "".join(map(str, vector))))))
+	return re.sub('\]', '', re.sub('\[', '', re.sub('-1', '.', re.sub(' ', '', "".join(map(str, vector))))))
 
 
 
@@ -413,6 +413,7 @@ def findGenerations(inputVector, founderVector, pedInfo):
 	proIndex = [ x for x in range(pedInfo.nPeople) if pedInfo.phenotypeActual[x] == 1 and inputVector[x] == 1 ]
 
 	if len(proIndex) == 0:
+		logging.debug("No probands (affected carriers) available. ")
 		return 
 
 
@@ -538,6 +539,7 @@ def findGenerations(inputVector, founderVector, pedInfo):
 
 
 def I_del(k1, k2, l1, l2):
+	
 
 	k = k1+k2
 	l = l1+l2
@@ -586,7 +588,6 @@ def I_del_linear(k1, k2, l1, l2):
 					tmp_r += binomCoeff[k2][r]*pow(-1.0, k2-r)*(pow(2.0, k1+l+2-i-q+r) - 1.0)/float(k1+l+2-i-q+r)
 
 			tmp_q += binomCoeff[k1+l+2-i][q]*pow(2.0, q)*pow(-1.0, k1+l+2-i-q) * tmp_r
-			print(tmp_q)
 		sum += binomCoeff[l2+1][i]*pow(-1.0, l2+1-i)/float( l+2-i ) * tmp_q
 			
 
@@ -670,10 +671,18 @@ def I_neu_numeric(k1, k2, l1, l2):
 
 
 
+def I_neu_numeric_beta(k1, k2, l1, l2, xa, ya):
+	I = quad(lambda a: (a**(k1+l1+xa-1))*((1-a)**(k2+l2+ya-1)), 0, 1)
+	return I[0]
+
+
+
+
 
 # calculate likelihood ratio for a given genotype vector
 #@profile
 def calculateBF(pedInfo, allBF, priorParams, inputData):
+
 
 	# inner functions
 	
@@ -737,11 +746,11 @@ def calculateBF(pedInfo, allBF, priorParams, inputData):
 
 
 
-	global binomCoeff
-	binomCoeff = [ [0]*(pedInfo.nPeople + 20) for _ in range(pedInfo.nPeople + 20) ]
-	for i in range(pedInfo.nPeople + 20):
-		for j in range(i+1):
-			binomCoeff[i][j] = float(sp.binom(i,j))
+	#global binomCoeff
+	#binomCoeff = [ [0]*(pedInfo.nPeople + 20) for _ in range(pedInfo.nPeople + 20) ]
+	#for i in range(pedInfo.nPeople + 20):
+	#	for j in range(i+1):
+	#		binomCoeff[i][j] = float(sp.binom(i,j))
 
 	# get ID string
 	inputGenotype, name = inputData
@@ -815,9 +824,9 @@ def calculateBF(pedInfo, allBF, priorParams, inputData):
 	genotypeStates = np.asarray(genotypeStates, dtype=np.uint8)
 
 	msg = "estim. size - " + str( round(len(genotypeStates) * sys.getsizeof(genotypeStates[0]) / (1024**2), 3) ) + "MB"
-	logging.debug(msg)
+	#logging.debug(msg)
 	msg = "actual size - " + str( round(genotypeStates.nbytes / (1024**2), 3)) + "MB"
-	logging.debug(msg)
+	#logging.debug(msg)
 
 
 
@@ -839,18 +848,18 @@ def calculateBF(pedInfo, allBF, priorParams, inputData):
 
 		k1 = k2 = l1 = l2 = 0
 		# only consider individuals descended from founder
-		#descendantIDX = [ _ for _ in range(pedInfo.nPeople) if pedInfo.descendantTable[_, founderIdxList[i]]]
+		descendantIDX = [ _ for _ in range(pedInfo.nPeople) if pedInfo.descendantTable[_, founderIdxList[i]]]
 
-		##marryinMamIDX = [ pedInfo.mamIndex[_] for _ in descendantIDX if pedInfo.descendantTable[_, founderIdxList[i]] and pedInfo.descendantTable[pedInfo.dadIndex[_],founderIdxList[i]] and pedInfo.mamIndex[_] >=0 ]
+		marryinMamIDX = [ pedInfo.mamIndex[_] for _ in descendantIDX if pedInfo.descendantTable[pedInfo.dadIndex[_],founderIdxList[i]] and pedInfo.mamIndex[_] >=0 ]
 
-		##marryinDadIDX = [ pedInfo.dadIndex[_] for _ in descendantIDX if pedInfo.descendantTable[_, founderIdxList[i]] and pedInfo.descendantTable[pedInfo.mamIndex[_],founderIdxList[i]] and pedInfo.dadIndex[_] >=0 ]
+		marryinDadIDX = [ pedInfo.dadIndex[_] for _ in descendantIDX if pedInfo.descendantTable[pedInfo.mamIndex[_],founderIdxList[i]] and pedInfo.dadIndex[_] >=0 ]
 
-		##allIDX = descendantIDX + marryinMamIDX + marryinDadIDX
-
+		allIDX = list(set( descendantIDX + marryinMamIDX + marryinDadIDX ))
 
 		#allIDX = descendantIDX
+		#allIDX = range(pedInfo.nPeople)
 
-		allIDX = range(pedInfo.nPeople)
+
 
 		for x in allIDX:
 			if pedInfo.phenotypeActual[x] == 1:
@@ -868,15 +877,10 @@ def calculateBF(pedInfo, allBF, priorParams, inputData):
 		
 		# Causal model, prior distribution for parameters
 		if priorCaus == "uniform":
-			#print(genotypeString(genotypeStates[i]), "I_unif = ", I_del(k1, k2, l1, l2), "\t - \tP(G_F) = ", genotypeProbabilities[i])
 			numerator = numerator + I_del(k1, k2, l1, l2)*genotypeProbabilities[i]
 			#numerator = numerator + I_del_alt(k1, k2, l1, l2)*genotypeProbabilities[i]
 
 		elif priorCaus == "linear":
-			#print(genotypeString(genotypeStates[i]), "I_bet = ", I_del_beta_numeric(k1, k2, l1, l2, 7), "\t - \tP(G_F) = ", genotypeProbabilities[i])
-			#numerator = numerator + I_del_beta_numeric(k1, k2, l1, l2, 11)*genotypeProbabilities[i]
-
-			#print(genotypeString(genotypeStates[i]), "I_lin = ", I_del_linear_numeric(k1, k2, l1, l2), "\t - \tP(G_F) = ", genotypeProbabilities[i])
 			numerator = numerator + I_del_linear_numeric(k1, k2, l1, l2)*genotypeProbabilities[i]
 		
 		elif "," in priorCaus:
@@ -893,8 +897,8 @@ def calculateBF(pedInfo, allBF, priorParams, inputData):
 
 		# Neutral model, prior distribution for parameters
 		if priorNeut == "uniform":
-			#print(genotypeString(genotypeStates[i]), "I_neu = ", I_neu(k1, k2, l1, l2), "\t - \tP(G_F) = ", genotypeProbabilities[i])
-			denominator = denominator + I_neu(k1, k2, l1, l2)*genotypeProbabilities[i]
+			#denominator = denominator + I_neu(k1, k2, l1, l2)*genotypeProbabilities[i]
+			denominator = denominator + I_neu_numeric(k1, k2, l1, l2)*genotypeProbabilities[i]
 		
 		elif "," in priorNeut:
 			if len(priorNeut.split(",")) != 2:
@@ -902,7 +906,7 @@ def calculateBF(pedInfo, allBF, priorParams, inputData):
 				logging.error(msg)
 
 			a,b = [ int(x) for x in priorNeut.split(",") ]
-			denominator = denominator + I_neu_beta(k1, k2, l1, l2, a, b)*genotypeProbabilities[i]
+			denominator = denominator + I_neu_numeric_beta(k1, k2, l1, l2, a, b)*genotypeProbabilities[i]
 		
 		else:
 			logging.error("Prior distribution for parameters under neutral model not known. ")
